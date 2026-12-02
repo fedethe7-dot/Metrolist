@@ -1,0 +1,45 @@
+name: Beat · controllo chiave di firma
+
+# Controlla soltanto se la chiave che firma Beat esiste ancora: nel segreto
+# BEAT_KEYSTORE_B64 oppure nella cache di GitHub (beat-keystore-v1).
+# Non crea chiavi, non compila e non pubblica nulla.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["beat-correzioni"]
+    paths:
+      - ".github/workflows/beat-chiave.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Segreto BEAT_KEYSTORE_B64
+        env:
+          BEAT_KEYSTORE_B64: ${{ secrets.BEAT_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$BEAT_KEYSTORE_B64" ]; then
+            echo "RISULTATO segreto: PRESENTE"
+          else
+            echo "RISULTATO segreto: ASSENTE"
+          fi
+
+      - name: Cache beat-keystore-v1
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: beat.keystore
+          key: beat-keystore-v1
+          lookup-only: true
+
+      - name: Esito cache
+        run: |
+          if [ "${{ steps.cache.outputs.cache-hit }}" = "true" ]; then
+            echo "RISULTATO cache: PRESENTE"
+          else
+            echo "RISULTATO cache: ASSENTE"
+          fi
