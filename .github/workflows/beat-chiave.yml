@@ -24,6 +24,10 @@ jobs:
         run: |
           if [ -n "$BEAT_KEYSTORE_B64" ]; then
             echo "RISULTATO segreto: PRESENTE"
+            echo "$BEAT_KEYSTORE_B64" | base64 -d > beat.keystore
+            keytool -list -v -keystore beat.keystore -storepass android -alias beat \
+              | grep "SHA256:" | sed 's/^/RISULTATO impronta /'
+            rm -f beat.keystore
           else
             echo "RISULTATO segreto: ASSENTE"
           fi
