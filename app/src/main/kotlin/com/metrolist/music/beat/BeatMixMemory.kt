@@ -15,6 +15,9 @@ import java.io.File
  * which songs and artists get skipped, and which genre the songs listened from a genre mix belong to
  * (so Beat learns the genres of new artists). Stored as JSON in the app's private files.
  */
+/** File in the app's files dir that holds the mix memory; also saved in backups. */
+const val BEAT_MIX_MEMORY_FILENAME = "beat_mix_memory.json"
+
 class BeatMixMemory(
     private val file: File,
 ) {

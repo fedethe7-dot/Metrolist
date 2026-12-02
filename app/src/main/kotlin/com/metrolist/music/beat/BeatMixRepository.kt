@@ -64,7 +64,7 @@ class BeatMixRepository
         @ApplicationContext private val context: Context,
         private val database: MusicDatabase,
     ) {
-        val memory = BeatMixMemory(File(context.filesDir, "beat_mix_memory.json"))
+        val memory = BeatMixMemory(File(context.filesDir, BEAT_MIX_MEMORY_FILENAME))
 
         private val _lineup = MutableStateFlow<BeatMixLineup?>(null)
         val lineup: StateFlow<BeatMixLineup?> = _lineup.asStateFlow()

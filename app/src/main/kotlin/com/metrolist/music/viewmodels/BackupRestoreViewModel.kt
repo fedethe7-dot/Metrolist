@@ -17,6 +17,7 @@ import com.metrolist.innertube.utils.parseCookieString
 import com.metrolist.innertube.utils.sha1
 import com.metrolist.music.R
 import kotlinx.serialization.json.Json
+import org.json.JSONObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -33,6 +34,7 @@ import com.metrolist.music.db.MusicDatabase
 import com.metrolist.music.db.entities.ArtistEntity
 import com.metrolist.music.db.entities.Song
 import com.metrolist.music.db.entities.SongEntity
+import com.metrolist.music.beat.BEAT_MIX_MEMORY_FILENAME
 import com.metrolist.music.extensions.div
 import com.metrolist.music.extensions.tryOrNull
 import com.metrolist.music.extensions.zipInputStream
@@ -89,6 +91,11 @@ class BackupRestoreViewModel @Inject constructor(
                         }
                     outputStream.putNextEntry(ZipEntry(ArtistNameAliases.BACKUP_FILENAME))
                     outputStream.write(ArtistNameAliases.serialize().encodeToByteArray())
+                    val mixMemory = context.filesDir / BEAT_MIX_MEMORY_FILENAME
+                    if (mixMemory.exists()) {
+                        outputStream.putNextEntry(ZipEntry(BEAT_MIX_MEMORY_FILENAME))
+                        outputStream.write(mixMemory.readBytes())
+                    }
                     runBlocking(Dispatchers.IO) {
                         database.checkpoint()
                     }
@@ -147,6 +154,7 @@ class BackupRestoreViewModel @Inject constructor(
                 var foundDb = false
                 var foundSettings = false
                 var restoredArtistNameAliases: Map<String, String>? = null
+                var restoredMixMemory: String? = null
 
                 context.applicationContext.contentResolver.openInputStream(uri)?.use { raw ->
                     raw.zipInputStream().use { inputStream ->
@@ -161,6 +169,11 @@ class BackupRestoreViewModel @Inject constructor(
                                 ArtistNameAliases.BACKUP_FILENAME -> {
                                     restoredArtistNameAliases =
                                         ArtistNameAliases.deserialize(inputStream.readBytes().decodeToString())
+                                }
+                                BEAT_MIX_MEMORY_FILENAME -> {
+                                    restoredMixMemory =
+                                        inputStream.readBytes().decodeToString()
+                                            .takeIf { runCatching { JSONObject(it) }.isSuccess }
                                 }
                                 InternalDatabase.DB_NAME -> {
                                     foundDb = true
@@ -320,6 +333,7 @@ class BackupRestoreViewModel @Inject constructor(
                     context.filesDir.resolve(PERSISTENT_AUTOMIX_FILE).delete()
                     context.filesDir.resolve(PERSISTENT_PLAYER_STATE_FILE).delete()
                     ArtistNameAliases.restore(context, restoredArtistNameAliases.orEmpty())
+                    restoredMixMemory?.let { (context.filesDir / BEAT_MIX_MEMORY_FILENAME).writeText(it) }
 
                     // 4. Restart — Room will open the swapped DB and run migrations if needed
                     val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
