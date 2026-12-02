@@ -62,6 +62,9 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 20000 -dname "CN=Beat Prova,O=Personale,C=IT"
           echo "Chiave di firma: temporanea (solo per Beat Prova)"
 
+      - name: Unit tests (mini player)
+        run: ./gradlew --console=plain testFossDebugUnitTest --tests "com.metrolist.music.ui.player.MiniPlayerVisibilityTest"
+
       - name: Build APK
         id: build
         run: |
