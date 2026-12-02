@@ -10,6 +10,13 @@ if (localPropertiesFile.exists()) {
 val baseApplicationId = "com.metrolist.music"
 val applicationIdOverride = System.getenv("METROLIST_APPLICATION_ID")?.takeIf { it.isNotBlank() }
 val appNameOverride = System.getenv("METROLIST_APP_NAME")?.takeIf { it.isNotBlank() }
+
+// Beat builds (personal fork) must never look for Metrolist releases: their version number
+// is unrelated to upstream, so every upstream release would be offered as an "update".
+val isBeatBuild =
+    System.getenv("BEAT_BUILD") == "true" ||
+        applicationIdOverride?.startsWith("com.beatgoeson") == true
+val updaterAvailable = (!isBeatBuild).toString()
 val buildCommit =
     System.getenv("METROLIST_BUILD_COMMIT")
         ?.trim()
@@ -62,6 +69,7 @@ android {
         buildConfigField("String", "LASTFM_SECRET", "\"$lastFmSecret\"")
         buildConfigField("String", "ARCHITECTURE", "\"universal\"")
         buildConfigField("Long", "DISCORD_APP_ID", "1447278780795064401L")
+        buildConfigField("Boolean", "IS_BEAT_BUILD", isBeatBuild.toString())
     }
 
     flavorDimensions += listOf("variant")
@@ -71,14 +79,14 @@ android {
             dimension = "variant"
             isDefault = true
             buildConfigField("Boolean", "CAST_AVAILABLE", "false")
-            buildConfigField("Boolean", "UPDATER_AVAILABLE", "true")
+            buildConfigField("Boolean", "UPDATER_AVAILABLE", updaterAvailable)
         }
 
         // GMS - Updater and gcast
         create("gms") {
             dimension = "variant"
             buildConfigField("Boolean", "CAST_AVAILABLE", "true")
-            buildConfigField("Boolean", "UPDATER_AVAILABLE", "true")
+            buildConfigField("Boolean", "UPDATER_AVAILABLE", updaterAvailable)
         }
 
         // IzzyOnDroid - no gcast, no updater - the ONLY F-droid compliant build

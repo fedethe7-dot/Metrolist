@@ -43,39 +43,19 @@ jobs:
         run: chmod +x gradlew
 
       # La firma deve restare sempre la stessa, altrimenti Android non installa
-      # gli aggiornamenti sopra la versione precedente. Se esiste il segreto
-      # BEAT_KEYSTORE_B64 si usa quello; altrimenti la chiave viene creata una volta
-      # e conservata nella cache di GitHub.
+      # gli aggiornamenti sopra la versione precedente. La chiave vive SOLO nel segreto
+      # BEAT_KEYSTORE_B64: la cache di GitHub si svuota dopo 7 giorni di inattività e
+      # una chiave nuova creata in silenzio renderebbe Beat non aggiornabile.
       - name: Restore signing key from secret
         env:
           BEAT_KEYSTORE_B64: ${{ secrets.BEAT_KEYSTORE_B64 }}
         run: |
-          if [ -n "$BEAT_KEYSTORE_B64" ]; then
-            echo "$BEAT_KEYSTORE_B64" | base64 -d > beat.keystore
-            echo "Chiave di firma: segreto BEAT_KEYSTORE_B64"
+          if [ -z "$BEAT_KEYSTORE_B64" ]; then
+            echo "::error::Manca il segreto BEAT_KEYSTORE_B64: Beat non viene compilata per non cambiare la chiave di firma."
+            exit 1
           fi
-
-      - name: Restore signing key from cache
-        id: beat_keystore
-        if: hashFiles('beat.keystore') == ''
-        uses: actions/cache/restore@v6
-        with:
-          path: beat.keystore
-          key: beat-keystore-v1
-
-      - name: Create signing key
-        if: hashFiles('beat.keystore') == ''
-        run: |
-          keytool -genkeypair -v -keystore beat.keystore -storepass android -alias beat -keypass android \
-            -keyalg RSA -keysize 2048 -validity 20000 -dname "CN=And the beat goes on,O=Personale,C=IT"
-          echo "BEAT_NEW_KEY=1" >> "$GITHUB_ENV"
-
-      - name: Save signing key to cache
-        if: env.BEAT_NEW_KEY == '1'
-        uses: actions/cache/save@v6
-        with:
-          path: beat.keystore
-          key: beat-keystore-v1
+          echo "$BEAT_KEYSTORE_B64" | base64 -d > beat.keystore
+          echo "Chiave di firma: segreto BEAT_KEYSTORE_B64"
 
       - name: Build APK
         id: build
@@ -85,6 +65,7 @@ jobs:
         env:
           METROLIST_APPLICATION_ID: ${{ env.BEAT_APPLICATION_ID }}
           METROLIST_APP_NAME: ${{ env.BEAT_APP_NAME }}
+          BEAT_BUILD: "true"
           METROLIST_BUILD_COMMIT: ${{ github.sha }}
           PULL_REQUEST: "false"
           GITHUB_EVENT_NAME: ${{ github.event_name }}

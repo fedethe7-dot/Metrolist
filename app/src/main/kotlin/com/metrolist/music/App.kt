@@ -181,16 +181,23 @@ class App :
 
         YouTube.useLoginForBrowse = settings[UseLoginForBrowse] ?: true
 
-        val channel =
-            NotificationChannel(
-                "updates",
-                getString(R.string.update_channel_name),
-                NotificationManager.IMPORTANCE_DEFAULT,
-            ).apply {
-                description = getString(R.string.update_channel_desc)
-            }
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(channel)
+        if (BuildConfig.UPDATER_AVAILABLE) {
+            val channel =
+                NotificationChannel(
+                    "updates",
+                    getString(R.string.update_channel_name),
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply {
+                    description = getString(R.string.update_channel_desc)
+                }
+            nm.createNotificationChannel(channel)
+        } else {
+            // Builds without the updater (Beat, Izzy) drop the update notification and its channel
+            // left behind by earlier versions that still checked Metrolist releases.
+            nm.cancel(UPDATE_NOTIFICATION_ID)
+            nm.deleteNotificationChannel("updates")
+        }
     }
 
     private fun observeSettingsChanges() {
@@ -328,6 +335,9 @@ class App :
     }
 
     companion object {
+        /** Id of the "update available" notification posted by MainActivity. */
+        const val UPDATE_NOTIFICATION_ID = 1001
+
         suspend fun forgetAccount(context: Context) {
             Timber.d("forgetAccount: Starting logout process")
 

@@ -85,6 +85,7 @@ jobs:
         env:
           METROLIST_APPLICATION_ID: ${{ env.BEAT_APPLICATION_ID }}
           METROLIST_APP_NAME: ${{ env.BEAT_APP_NAME }}
+          BEAT_BUILD: "true"
           METROLIST_BUILD_COMMIT: ${{ github.sha }}
           PULL_REQUEST: "false"
           GITHUB_EVENT_NAME: ${{ github.event_name }}
