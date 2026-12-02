@@ -168,8 +168,16 @@ class BottomSheetState(
     private val coroutineScope: CoroutineScope,
     private val animatable: Animatable<Dp, AnimationVector1D>,
     private val onAnchorChanged: (Int) -> Unit,
+    private val anchorProvider: () -> Int = { dismissedAnchor },
     val collapsedBound: Dp,
 ) : DraggableState by draggableState {
+    /**
+     * Where the sheet was last sent (expanded, collapsed or dismissed). Unlike [isDismissed],
+     * it is already correct while the sheet is still animating towards that position.
+     */
+    val targetAnchor: Int
+        get() = anchorProvider()
+
     val dismissedBound: Dp
         get() = animatable.lowerBound!!
 
@@ -367,6 +375,7 @@ fun rememberBottomSheetState(
                 }
             },
             onAnchorChanged = { previousAnchor = it },
+            anchorProvider = { previousAnchor },
             coroutineScope = coroutineScope,
             animatable = animatable,
             collapsedBound = collapsedBound

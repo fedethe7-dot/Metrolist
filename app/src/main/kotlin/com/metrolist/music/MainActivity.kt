@@ -113,11 +113,11 @@ import androidx.core.net.toUri
 import androidx.core.util.Consumer
 import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.coroutineScope
 import androidx.lifecycle.lifecycleScope
-import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -186,6 +186,8 @@ import com.metrolist.music.ui.component.BottomSheetPage
 import com.metrolist.music.ui.component.LocalBottomSheetPageState
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.rememberBottomSheetState
+import com.metrolist.music.ui.player.MiniPlayerSheetAction
+import com.metrolist.music.ui.player.miniPlayerSheetAction
 import com.metrolist.music.ui.component.shimmer.ShimmerTheme
 import com.metrolist.music.ui.menu.YouTubeSongMenu
 import com.metrolist.music.ui.player.BottomSheetPlayer
@@ -246,6 +248,8 @@ import com.metrolist.music.widget.PlaylistWidgetReceiver
 import com.valentinilk.shimmer.LocalShimmerTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -275,6 +279,9 @@ class MainActivity : FragmentActivity() {
         const val EXTRA_AUTO_START_RECOGNITION = "auto_start_recognition"
         const val EXTRA_WIDGET_TARGET_TYPE = "widget_target_type"
         const val EXTRA_WIDGET_TARGET_ID = "widget_target_id"
+
+        /** How long an empty queue must last before the mini player is hidden. */
+        private const val EMPTY_QUEUE_HIDE_DELAY_MS = 600L
     }
 
     @Inject
@@ -552,7 +559,7 @@ class MainActivity : FragmentActivity() {
                     if (update != null && notificationsEnabled) {
                         val intent = Intent(Intent.ACTION_VIEW, update.downloadUrl.toUri())
                         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                        val pending = PendingIntent.getActivity(this@MainActivity, 1001, intent, flags)
+                        val pending = PendingIntent.getActivity(this@MainActivity, App.UPDATE_NOTIFICATION_ID, intent, flags)
                         val notificationText =
                             if (update.isKmp) {
                                 getString(R.string.kmp_upgrade_warning)
@@ -584,7 +591,7 @@ class MainActivity : FragmentActivity() {
                             ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) ==
                             PackageManager.PERMISSION_GRANTED
                         ) {
-                            NotificationManagerCompat.from(this@MainActivity).notify(1001, notification)
+                            NotificationManagerCompat.from(this@MainActivity).notify(App.UPDATE_NOTIFICATION_ID, notification)
                         }
                     }
                 } else {
@@ -1004,40 +1011,38 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
-                LaunchedEffect(activePlayerConnection) {
-                    val player = runCatching { activePlayerConnection?.player }.getOrNull()
-                    if (player?.currentMediaItem == null) {
-                        if (!playerBottomSheetState.isDismissed) {
+                // The mini player mirrors the playback session (the same one behind the media
+                // notification): shown whenever the queue has a song, hidden only when it is empty.
+                // It is re-checked when the queue changes, when the service swaps its player
+                // (crossfade, audio settings), when the sheet state is rebuilt after a size change,
+                // and every time the app comes back to the foreground.
+                val hasQueuedMedia by remember(activePlayerConnection) {
+                    activePlayerConnection?.hasMediaItems ?: MutableStateFlow(false)
+                }.collectAsStateWithLifecycle()
+                val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow
+                    .collectAsStateWithLifecycle()
+                val isAppStarted = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+
+                LaunchedEffect(activePlayerConnection, hasQueuedMedia, playerBottomSheetState, isAppStarted) {
+                    if (activePlayerConnection == null || !isAppStarted) return@LaunchedEffect
+                    // A queue being replaced can be empty for a moment: wait before hiding.
+                    if (!hasQueuedMedia) delay(EMPTY_QUEUE_HIDE_DELAY_MS)
+                    val action =
+                        miniPlayerSheetAction(
+                            hasQueuedMedia = activePlayerConnection.hasMediaItems.value,
+                            targetAnchor = playerBottomSheetState.targetAnchor,
+                            isDismissed = playerBottomSheetState.isDismissed,
+                        )
+                    when (action) {
+                        MiniPlayerSheetAction.SHOW -> {
+                            Timber.tag("BeatMiniPlayer").d("Queue has media: showing the mini player")
+                            playerBottomSheetState.collapseSoft()
+                        }
+                        MiniPlayerSheetAction.HIDE -> {
+                            Timber.tag("BeatMiniPlayer").d("Queue is empty: hiding the mini player")
                             playerBottomSheetState.dismiss()
                         }
-                        return@LaunchedEffect
-                    }
-
-                    if (playerBottomSheetState.isDismissed) {
-                        playerBottomSheetState.collapseSoft()
-                    }
-                }
-
-                DisposableEffect(activePlayerConnection, playerBottomSheetState) {
-                    val player = runCatching { activePlayerConnection?.player }.getOrNull()
-                        ?: return@DisposableEffect onDispose { }
-                    val listener =
-                        object : Player.Listener {
-                            override fun onMediaItemTransition(
-                                mediaItem: MediaItem?,
-                                reason: Int,
-                            ) {
-                                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED &&
-                                    mediaItem != null &&
-                                    playerBottomSheetState.isDismissed
-                                ) {
-                                    playerBottomSheetState.collapseSoft()
-                                }
-                            }
-                        }
-                    player.addListener(listener)
-                    onDispose {
-                        player.removeListener(listener)
+                        MiniPlayerSheetAction.NONE -> Unit
                     }
                 }
 

@@ -160,6 +160,13 @@ class PlayerConnection(
         )
 
     val mediaMetadata = MutableStateFlow(getPlayerOrNull()?.currentMetadata)
+
+    /**
+     * Whether the playing queue holds at least one item. It follows the service's current player
+     * (crossfade and audio-setting rebuilds swap it), so the UI can keep the mini player in sync
+     * with the media notification instead of checking the queue once.
+     */
+    val hasMediaItems = MutableStateFlow((getPlayerOrNull()?.mediaItemCount ?: 0) > 0)
     // stateIn so the latest DB result is cached and shared: on resume / re-subscription the value
     // is available immediately instead of re-running the Room query (which delayed now-playing
     // details, format and like-state on every foreground). Lazily keeps it hot across lifecycle
@@ -230,6 +237,7 @@ class PlayerConnection(
         playbackState.value = newPlayer.playbackState
         playWhenReady.value = newPlayer.playWhenReady
         mediaMetadata.value = newPlayer.currentMetadata
+        hasMediaItems.value = newPlayer.mediaItemCount > 0
         queueTitle.value = service.queueTitle
         queueWindows.value = newPlayer.getQueueWindows()
         currentWindowIndex.value = newPlayer.getCurrentQueueIndex()
@@ -623,6 +631,7 @@ class PlayerConnection(
         reason: Int,
     ) {
         mediaMetadata.value = mediaItem?.metadata
+        hasMediaItems.value = player.mediaItemCount > 0
         currentMediaItemIndex.value = player.currentMediaItemIndex
         currentWindowIndex.value = player.getCurrentQueueIndex()
         updateCanSkipPreviousAndNext()
@@ -633,6 +642,7 @@ class PlayerConnection(
         reason: Int,
     ) {
         queueWindows.value = player.getQueueWindows()
+        hasMediaItems.value = !timeline.isEmpty
         queueTitle.value = service.queueTitle
         currentMediaItemIndex.value = player.currentMediaItemIndex
         currentWindowIndex.value = player.getCurrentQueueIndex()
